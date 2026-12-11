@@ -9,6 +9,7 @@ import {
   GitCompare,
   Trash2,
   UserPlus,
+  FileUp,
 } from 'lucide-react';
 import { trackerApi } from './api/trackerApi.js';
 import { formatCents, getInitials } from './utils/formatters.js';
@@ -19,6 +20,7 @@ import AddExpenseModal from './components/AddExpenseModal.jsx';
 import DebtSimplifierPanel from './components/DebtSimplifierPanel.jsx';
 import GroupAnalyticsCard from './components/GroupAnalyticsCard.jsx';
 import ExpenseLedger from './components/ExpenseLedger.jsx';
+import ImportExportModal from './components/ImportExportModal.jsx';
 
 export default function App() {
   const [users, setUsers] = useState([]);
@@ -32,6 +34,7 @@ export default function App() {
   const [showFriendsModal, setShowFriendsModal] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const [showIOModal, setShowIOModal] = useState(false);
   const [toast, setToast] = useState(null);
 
   const notify = useCallback((message, type = 'success') => {
@@ -200,6 +203,11 @@ export default function App() {
             <button className="btn" onClick={() => setShowGroupModal(true)}>
               <Plus size={16} /> New Group
             </button>
+            {overview && (
+              <button className="btn" onClick={() => setShowIOModal(true)}>
+                <FileUp size={16} /> CSV / JSON I/O
+              </button>
+            )}
             {overview && overview.members.length > 0 && (
               <button className="btn btn-primary" onClick={() => setShowExpenseModal(true)}>
                 <Plus size={16} /> Add Expense
@@ -362,6 +370,16 @@ export default function App() {
           members={overview.members}
           onClose={() => setShowExpenseModal(false)}
           onCreated={() => loadWorkspace(overview.group.id)}
+          onNotify={notify}
+        />
+      )}
+
+      {showIOModal && overview && (
+        <ImportExportModal
+          group={overview.group}
+          members={overview.members}
+          onClose={() => setShowIOModal(false)}
+          onImported={() => loadWorkspace(overview.group.id)}
           onNotify={notify}
         />
       )}
