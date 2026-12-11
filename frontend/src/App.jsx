@@ -8,12 +8,17 @@ import {
   Receipt,
   GitCompare,
   Trash2,
+  UserPlus,
 } from 'lucide-react';
 import { trackerApi } from './api/trackerApi.js';
-import { formatCents } from './utils/formatters.js';
+import { formatCents, getInitials } from './utils/formatters.js';
 import Toast from './components/Toast.jsx';
 import FriendManagerModal from './components/FriendManagerModal.jsx';
 import CreateGroupModal from './components/CreateGroupModal.jsx';
+import AddExpenseModal from './components/AddExpenseModal.jsx';
+import DebtSimplifierPanel from './components/DebtSimplifierPanel.jsx';
+import GroupAnalyticsCard from './components/GroupAnalyticsCard.jsx';
+import ExpenseLedger from './components/ExpenseLedger.jsx';
 
 export default function App() {
   const [users, setUsers] = useState([]);
@@ -22,9 +27,11 @@ export default function App() {
   const [activeGroupId, setActiveGroupId] = useState(null);
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [memberToAdd, setMemberToAdd] = useState('');
 
   const [showFriendsModal, setShowFriendsModal] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
+  const [showExpenseModal, setShowExpenseModal] = useState(false);
   const [toast, setToast] = useState(null);
 
   const notify = useCallback((message, type = 'success') => {
@@ -102,6 +109,22 @@ export default function App() {
     }
   }
 
+  async function handleAddMemberToGroup() {
+    if (!overview || !memberToAdd) return;
+    try {
+      await trackerApi.addGroupMember(overview.group.id, memberToAdd);
+      setMemberToAdd('');
+      notify('Added member to group!');
+      await loadWorkspace(overview.group.id);
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  }
+
+  const nonMembers = overview
+    ? users.filter((u) => !overview.group.memberIds.includes(u.id))
+    : [];
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -172,11 +195,16 @@ export default function App() {
           </div>
           <div className="action-row">
             <button className="btn" onClick={() => setShowFriendsModal(true)}>
-              <Users size={16} /> Manage Friends
+              <Users size={16} /> Friends
             </button>
-            <button className="btn btn-primary" onClick={() => setShowGroupModal(true)}>
+            <button className="btn" onClick={() => setShowGroupModal(true)}>
               <Plus size={16} /> New Group
             </button>
+            {overview && overview.members.length > 0 && (
+              <button className="btn btn-primary" onClick={() => setShowExpenseModal(true)}>
+                <Plus size={16} /> Add Expense
+              </button>
+            )}
           </div>
         </header>
 
@@ -225,30 +253,88 @@ export default function App() {
             </button>
           </div>
         ) : (
-          <div className="card">
-            <div className="card-header">
-              <h3>Group Members ({overview.members.length})</h3>
-              <span className="badge badge-indigo">
-                {overview.expenses.length} expenses • {formatCents(overview.totalSpentCents)} total
-              </span>
-            </div>
-            <div className="balance-list">
-              {overview.members.map((m) => {
-                const bal = overview.netBalances[m.id] || 0;
-                return (
-                  <div className="balance-row" key={m.id}>
-                    <div className="balance-user">
-                      <strong>{m.name}</strong>
-                      <span style={{ color: '#64748b', fontSize: '0.82rem' }}>{m.email}</span>
-                    </div>
-                    <span className={bal > 0 ? 'positive' : bal < 0 ? 'negative' : 'neutral'}>
-                      {bal > 0 ? `+${formatCents(bal)}` : formatCents(bal)}
-                    </span>
+          <>
+            <div className="workspace-grid">
+              <DebtSimplifierPanel
+                overview={overview}
+                onSettled={() => loadWorkspace(overview.group.id)}
+                onNotify={notify}
+              />
+
+              <div className="card">
+                <div className="card-header">
+                  <h3>Net Member Balances (HashMap)</h3>
+                  <span className="badge badge-slate">{overview.members.length} members</span>
+                </div>
+
+                <div className="balance-list">
+                  {overview.members.map((m) => {
+                    const bal = overview.netBalances[m.id] || 0;
+                    return (
+                      <div className="balance-row" key={m.id}>
+                        <div className="balance-user">
+                          <div className="avatar" style={{ background: m.avatarColor || '#10b981' }}>
+                            {getInitials(m.name)}
+                          </div>
+                          <div>
+                            <div style={{ fontWeight: 600 }}>{m.name}</div>
+                            <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                              {bal > 0
+                                ? 'Gets back'
+                                : bal < 0
+                                  ? 'Owes group'
+                                  : 'Settled up'}
+                            </div>
+                          </div>
+                        </div>
+                        <span className={bal > 0 ? 'positive' : bal < 0 ? 'negative' : 'neutral'}>
+                          {bal > 0 ? `+${formatCents(bal)}` : formatCents(bal)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {nonMembers.length > 0 && (
+                  <div className="action-row" style={{ marginTop: 14 }}>
+                    <select
+                      value={memberToAdd}
+                      onChange={(e) => setMemberToAdd(e.target.value)}
+                      style={{
+                        flex: 1,
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        border: '1px solid #cbd5e1',
+                      }}
+                    >
+                      <option value="">Select friend to add...</option>
+                      {nonMembers.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name} ({u.email})
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      className="btn btn-sm btn-primary"
+                      disabled={!memberToAdd}
+                      onClick={handleAddMemberToGroup}
+                    >
+                      <UserPlus size={14} /> Add
+                    </button>
                   </div>
-                );
-              })}
+                )}
+              </div>
             </div>
-          </div>
+
+            <div className="workspace-grid">
+              <ExpenseLedger
+                overview={overview}
+                onDeleted={() => loadWorkspace(overview.group.id)}
+                onNotify={notify}
+              />
+              <GroupAnalyticsCard overview={overview} />
+            </div>
+          </>
         )}
       </main>
 
@@ -266,6 +352,16 @@ export default function App() {
           users={users}
           onClose={() => setShowGroupModal(false)}
           onCreated={(groupId) => loadWorkspace(groupId)}
+          onNotify={notify}
+        />
+      )}
+
+      {showExpenseModal && overview && (
+        <AddExpenseModal
+          group={overview.group}
+          members={overview.members}
+          onClose={() => setShowExpenseModal(false)}
+          onCreated={() => loadWorkspace(overview.group.id)}
           onNotify={notify}
         />
       )}
